@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || 'docs-deploy' }}
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || format('docs-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -59,6 +59,10 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: ${{ inputs.target || 'staging' }}
+    # Per environment, so a production run waiting for approval never blocks or cancels staging deploys.
+    concurrency:
+      group: docs-deploy-${{ inputs.target || 'staging' }}
+      cancel-in-progress: false
     env:
       SITE_URL: ${{ vars.DOCS_SITE_URL }}
     steps:
@@ -102,16 +106,23 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/ssh"
 
       - name: Smoke test
-        if: steps.secrets.outputs.ready == 'true' && env.SITE_URL != ''
+        if: steps.secrets.outputs.ready == 'true'
         run: |
-          set -e
+          if [ -z "$SITE_URL" ]; then
+            echo "::warning::DOCS_SITE_URL is not set for this environment; smoke test skipped."
+            exit 0
+          fi
+          fail() { echo "::error::$1"; exit 1; }
           check_title() {
-            body="$(curl -fsSL --retry 3 --retry-delay 5 "$SITE_URL$1")"
-            echo "$body" | grep -q "<title>$2" || { echo "Unexpected title for $1"; exit 1; }
+            body="$(curl -fsSL --retry 3 --retry-delay 5 "$SITE_URL$1")" || fail "GET $1 failed"
+            grep -qF "<title>$2" <<<"$body" || fail "Unexpected title for $1"
             echo "ok $1"
           }
           check_title /guide/ai-agents 'AI Coding Agents Quickstart'
           check_title /guide/endpoints/ 'Submit From Any Stack'
-          curl -fsSL "$SITE_URL/llms.txt" | head -1 | grep -q '^# FlowForm' && echo "ok /llms.txt"
+          llms="$(curl -fsSL --retry 3 --retry-delay 5 "$SITE_URL/llms.txt")" || fail "GET /llms.txt failed"
+          [ "${llms%%$'\n'*}" = "# FlowForm" ] || fail "/llms.txt does not start with '# FlowForm'"
+          echo "ok /llms.txt"
           code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/does-not-exist")"
-          [ "$code" = "404" ] && echo "ok 404"
+          [ "$code" = "404" ] || fail "/does-not-exist returned $code, expected 404"
+          echo "ok 404"
