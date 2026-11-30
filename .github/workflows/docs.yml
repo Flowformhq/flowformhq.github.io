@@ -1,0 +1,128 @@
+name: Docs
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Where to deploy'
+        type: choice
+        options: [staging, production]
+        default: staging
+      ref:
+        description: 'Git ref to build and deploy (default: the selected branch). Use an older SHA to roll back.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || format('docs-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - run: npm run docs:build
+
+      - name: llms-full.txt is up to date
+        run: |
+          git diff --exit-code -- docs/public/llms-full.txt || (echo "docs/public/llms-full.txt is stale; run npm run docs:llms and commit it" && exit 1)
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-dist
+          path: docs/.vitepress/dist
+          retention-days: 7
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target || 'staging' }}
+    # Per environment, so a production run waiting for approval never blocks or cancels staging deploys.
+    concurrency:
+      group: docs-deploy-${{ inputs.target || 'staging' }}
+      cancel-in-progress: false
+    env:
+      SITE_URL: ${{ vars.DOCS_SITE_URL }}
+    steps:
+      - name: Check deploy secrets
+        id: secrets
+        env:
+          HAS_KEY: ${{ secrets.DOCS_DEPLOY_SSH_KEY != '' && secrets.DOCS_DEPLOY_KNOWN_HOSTS != '' && secrets.DOCS_DEPLOY_HOST != '' && secrets.DOCS_DEPLOY_USER != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy secrets are not configured for this environment; skipping deploy."
+          fi
+
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-dist
+          path: dist
+
+      - name: Upload with rsync
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SSH_KEY: ${{ secrets.DOCS_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DOCS_DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.DOCS_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DOCS_DEPLOY_USER }}
+        run: |
+          install -m 700 -d "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh/key" && chmod 600 "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          # The server key is restricted with rrsync to the docs directory, so the remote path is the key's root.
+          # Contents are synced in place: the directory is bind-mounted into nginx and must not be replaced.
+          rsync -az --delete \
+            -e "ssh -i $RUNNER_TEMP/ssh/key -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts -o IdentitiesOnly=yes" \
+            dist/ "$DEPLOY_USER@$DEPLOY_HOST:"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"
+
+      - name: Smoke test
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "::warning::DOCS_SITE_URL is not set for this environment; smoke test skipped."
+            exit 0
+          fi
+          fail() { echo "::error::$1"; exit 1; }
+          check_title() {
+            body="$(curl -fsSL --retry 3 --retry-delay 5 "$SITE_URL$1")" || fail "GET $1 failed"
+            grep -qF "<title>$2" <<<"$body" || fail "Unexpected title for $1"
+            echo "ok $1"
+          }
+          check_title /guide/ai-agents 'AI Coding Agents Quickstart'
+          check_title /guide/endpoints/ 'Submit From Any Stack'
+          llms="$(curl -fsSL --retry 3 --retry-delay 5 "$SITE_URL/llms.txt")" || fail "GET /llms.txt failed"
+          [ "${llms%%$'\n'*}" = "# FlowForm" ] || fail "/llms.txt does not start with '# FlowForm'"
+          echo "ok /llms.txt"
+          code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/does-not-exist")"
+          [ "$code" = "404" ] || fail "/does-not-exist returned $code, expected 404"
+          echo "ok 404"
