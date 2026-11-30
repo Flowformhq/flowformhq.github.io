@@ -1816,10 +1816,11 @@ Reference: [Elementor Help Center](https://elementor.com/help/).
    - **Webhook URL:** Paste your FlowForm endpoint URL with `_source=wp-elementor` and `_secret` query authentication:
 
 ```text
-https://forms.example.com/f/contact-us?_source=wp-elementor&_secret=YOUR_ENDPOINT_SECRET
+https://forms.example.com/api/v1/f/contact-us?_source=wp-elementor&_secret=YOUR_ENDPOINT_SECRET
 ```
 
    - **Advanced Data:** Leave **No / Off** (Simple mode, recommended).
+   - Use the `/api/v1/f/` path for webhooks: it always answers with JSON `200 OK`. The browser path `/f/` can answer with a `302` redirect when the form has a Redirect URL, which a server-side webhook doesn't need.
 5. Save/Update the page and publish it.
 
 > [!NOTE]
@@ -1835,7 +1836,7 @@ https://forms.example.com/f/contact-us?_source=wp-elementor&_secret=YOUR_ENDPOIN
 ## Endpoint URL & Authentication Format
 
 ```text
-POST https://forms.example.com/f/{slug}?_source=wp-elementor&_secret=YOUR_ENDPOINT_SECRET
+POST https://forms.example.com/api/v1/f/{slug}?_source=wp-elementor&_secret=YOUR_ENDPOINT_SECRET
 ```
 
 - `_source=wp-elementor` tags submissions with `meta.source = "wp-elementor"` in FlowForm.
