@@ -74,7 +74,10 @@ echo "base64:$(openssl rand -base64 32)"
 ### TLS and reverse proxy
 
 - Always run FlowForm behind a reverse proxy or platform load balancer that terminates TLS (Caddy, Traefik, nginx, Cloudflare). Don't expose the container's port to the internet directly.
-- FlowForm trusts `X-Forwarded-*` headers from any proxy, so it generates `https://` URLs and sees real client IPs behind the proxy. That is also why direct exposure is unsafe: clients could spoof their IP and get around per-IP rate limits.
+- `TRUSTED_PROXIES` controls whose `X-Forwarded-*` headers FlowForm believes:
+  - `*` (default) trusts the proxy directly in front of the app. That's right when a single reverse proxy talks to the container.
+  - A comma-separated list of IPs/CIDRs trusts only those. Behind a chain such as Cloudflare → Traefik → app, list your proxy network **and** Cloudflare's ranges, so the client IP is the visitor's and not a Cloudflare edge. With `*` alone, every visitor would share an edge IP's rate limit.
+  - Empty trusts no proxy. Use it if the container is exposed directly; otherwise clients could spoof `X-Forwarded-For` to get around per-IP rate limits.
 - Set `APP_URL` to the public `https://` URL.
 
 ### Rate limits
@@ -136,3 +139,5 @@ Outside Docker, run `composer install --no-dev`, `php artisan migrate --force` a
 | `FLOWFORM_METERING_ENABLED` | `false` | Hosted-cloud plan limits; leave off when self-hosting |
 | `FLOWFORM_RUN_MIGRATIONS` | `true` | Docker only: migrate on container start |
 | `FLOWFORM_PORT` | `8000` | Docker Compose only: published port |
+| `TRUSTED_PROXIES` | `*` | Proxies whose `X-Forwarded-*` headers are trusted: `*`, a list of IPs/CIDRs, or empty for none |
+| `FLOWFORM_TELEMETRY_CRON` | `0 0 * * *` | When the scheduler sends the telemetry ping |
