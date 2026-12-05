@@ -31,13 +31,19 @@ FlowForm receives HTML `<form>` posts (`POST /f/{slug}`) and JSON/multipart API 
 
 ## API, MCP & Security
 
+- [OpenAPI 3 spec (v1)](https://demo.flowformhq.com/docs/openapi.yaml): machine-readable spec for every `/api/v1` route, with auth and examples ([source](https://github.com/Flowformhq/flowform/blob/main/public/docs/openapi.yaml), [HTML reference](https://demo.flowformhq.com/docs/))
 - [API Overview](https://docs.flowformhq.com/api/overview): Sanctum bearer authentication, pagination, and error format
 - [Forms API](https://docs.flowformhq.com/api/forms): Headless endpoint routes and schema-driven form endpoints
 - [Submissions API](https://docs.flowformhq.com/api/submissions): Draft creation, step navigation, and field value persistence
-- [Webhooks & HMAC Verification](https://docs.flowformhq.com/guide/webhooks): `X-FlowForm-Signature` verification and retry schedule
+- [Webhooks & HMAC Verification](https://docs.flowformhq.com/guide/webhooks): `X-FlowForm-Signature-256` verification and retry schedule
 - [Field-Level Encryption](https://docs.flowformhq.com/guide/security-encryption): AES-256 at-rest encryption and decryption audit logging
 - [Self-Hosting Guide](https://docs.flowformhq.com/guide/deployment): Docker Compose and Laravel deployment
 
 ## Full Markdown Bundle
 
 - [llms-full.txt](https://docs.flowformhq.com/llms-full.txt): Concatenated plain-markdown content of the AI Coding Agents and Stack Endpoint guides
+
+## Related
+
+- [flowformhq.com/llms.txt](https://flowformhq.com/llms.txt): product overview, pricing and comparisons
+- [llms-full.txt](https://docs.flowformhq.com/llms-full.txt): this documentation in one file
