@@ -46,4 +46,3 @@ FlowForm receives HTML `<form>` posts (`POST /f/{slug}`) and JSON/multipart API 
 ## Related
 
 - [flowformhq.com/llms.txt](https://flowformhq.com/llms.txt): product overview, pricing and comparisons
-- [llms-full.txt](https://docs.flowformhq.com/llms-full.txt): this documentation in one file
