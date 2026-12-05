@@ -37,7 +37,7 @@ Register these callback URLs with the providers (replace the host with your `APP
 
 To use a different callback URL, set `GITHUB_REDIRECT_URI` or `GOOGLE_REDIRECT_URI`.
 
-**Account linking.** A social login is linked to an existing account with the same email only when the provider reports that email as verified. For GitHub, that's the account's primary verified email; for Google, `email_verified` must be true. If the provider has no verified email, sign-in is refused and no account is created. The user can verify an email with the provider, or sign in with a password instead.
+**Account linking.** A social login is linked to an existing account with the same email only when the provider reports that email as verified **and** the existing FlowForm account's email is verified too. For GitHub, the provider email is the account's primary verified email; for Google, `email_verified` must be true. Otherwise sign-in is refused and no account is created. The user can verify an email with the provider, or sign in with a password instead. Changing an account's email in the profile clears its verified status, so a verified account can't be pointed at someone else's address to capture their social sign-in. Accounts registered with a password are not email-verified today, so they keep signing in with their password.
 
 ## Resources
 
