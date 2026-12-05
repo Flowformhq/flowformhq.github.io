@@ -101,4 +101,10 @@ return [
 
 ## Publishing
 
-The package will be published to Packagist as `flowformhq/livewire-starter`. Until then, install it from the [starter-kits repository](https://github.com/Flowformhq/starter-kits/tree/main/livewire) as a Composer `vcs` repository.
+The package will be published to Packagist as `flowformhq/livewire-starter`. Until then, copy it from the [starter-kits repository](https://github.com/Flowformhq/starter-kits/tree/main/livewire) into your app and add it as a Composer `path` repository. A `vcs` repository doesn't work, because the kit lives in a subdirectory.
+
+```bash
+npx degit Flowformhq/starter-kits/livewire packages/flowform-livewire
+composer config repositories.flowform-livewire path packages/flowform-livewire
+composer require flowformhq/livewire-starter:@dev
+```

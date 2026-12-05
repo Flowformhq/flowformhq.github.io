@@ -48,7 +48,7 @@ FLOWFORM_TOKEN=   # optional, server-side only
 Server-rendered with no JavaScript build step. Works with Livewire 3 and 4. [Details](./livewire-starter-kit.md)
 
 ::: info Publishing
-The npm and Packagist packages are not published yet. Until they are, use the kits from the repository (`degit`, or a Composer `vcs` repository).
+The npm and Packagist packages are not published yet. Until they are, use the kits from the repository (`degit`, plus a Composer `path` repository for Livewire; see [Livewire](./livewire-starter-kit.md)).
 :::
 
 ## Tokens
