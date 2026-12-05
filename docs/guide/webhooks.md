@@ -7,7 +7,7 @@ FlowForm dispatches real-time outbound webhooks upon every completed form submis
 ## Webhook Architecture & Retries
 
 Outbound webhooks are queued and dispatched with:
-- **Retries**: up to 6 attempts. If the target returns a non-2xx status or times out, FlowForm retries after 10 s, 1 min, 5 min, 30 min and 2 h. Every attempt is recorded in the delivery log, where an admin can retry a failed delivery by hand. Retries need a real queue (`QUEUE_CONNECTION=database` or `redis`); with `sync`, a delivery is tried only once.
+- **Retries**: up to 6 attempts. If the target returns a non-2xx status or times out, FlowForm retries after 10 s, 1 min, 5 min, 30 min and 2 h. Every attempt is recorded in the delivery log, where an admin can retry a failed delivery by hand. Retries need a real queue (`QUEUE_CONNECTION=database` or `redis`); with `sync`, a delivery is tried only once. Redirects are not followed, so a 3xx counts as a failure. A `410 Gone` from a subscription's target deletes that subscription without retrying, and a subscription is disabled after 50 consecutive failures.
 - **HMAC-SHA256 signatures**: `X-FlowForm-Signature-256` signs the timestamp and the body, so you can reject replayed requests. The older `X-FlowForm-Signature` signs only the body and is kept for compatibility.
 - **Idempotency**: `X-FlowForm-Delivery-Id` stays the same across retries of one delivery. Store it and ignore duplicates.
 
@@ -19,7 +19,7 @@ Outbound webhooks are queued and dispatched with:
 | :--- | :--- |
 | `Content-Type` | `application/json` |
 | `User-Agent` | `FlowForm-Webhook/1.0` |
-| `X-FlowForm-Event` | `form.submission` |
+| `X-FlowForm-Event` | `form.submission` for the form's webhook URL, `submission.created` for webhook subscriptions (API, Zapier, n8n). Also in the body's `event` field |
 | `X-FlowForm-Submission-Id` | Submission UUID |
 | `X-FlowForm-Delivery-Id` | Stable ID for this delivery; the same on every retry |
 | `X-FlowForm-Timestamp` | Unix timestamp of the attempt |
@@ -59,7 +59,7 @@ import hashlib, hmac, time
 
 def verify_flowform_webhook(raw_body: bytes, header: str, secret: str, tolerance: int = 300) -> bool:
     parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
-    if "t" not in parts or "v1" not in parts or abs(time.time() - int(parts["t"])) > tolerance:
+    if not parts.get("t", "").isdigit() or "v1" not in parts or abs(time.time() - int(parts["t"])) > tolerance:
         return False
     expected = hmac.new(secret.encode(), parts["t"].encode() + b"." + raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(parts["v1"], expected)
