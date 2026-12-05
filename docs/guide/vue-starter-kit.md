@@ -5,15 +5,15 @@ The Vue starter kit (`@flowformhq/vue-starter`) is a Vite + Vue 3 + TypeScript +
 ## Quick Start
 
 ```bash
-# Clone the kit
-cd starter-kits/vue
+npx degit Flowformhq/starter-kits/vue my-flowform-app
+cd my-flowform-app
 
 # Install dependencies
 npm install
 
 # Configure environment
 cp .env.example .env
-# Edit .env: set VITE_FLOWFORM_URL and VITE_FLOWFORM_TOKEN
+# Edit .env: set VITE_FLOWFORM_URL (no token: it would ship to the browser)
 
 # Start dev server
 npm run dev
@@ -36,11 +36,13 @@ src/
 The kit follows the same server-authoritative rendering contract as the React kit:
 
 1. **Schema fetch** — `GET /api/v1/forms/{uuid}/schema`
-2. **Submission creation** — `POST /api/v1/submissions`
-3. **Value upsert** — `POST /api/v1/submissions/{uuid}/values`
-4. **Step navigation** — `advance` / `retreat`
-5. **Condition refresh** — `GET /api/v1/submissions/{uuid}/conditions`
-6. **Submit** — `PATCH /api/v1/submissions/{uuid}`
+2. **Submission creation** — `POST /api/v1/public/submissions` creates a draft
+3. **Value upsert** — `POST /api/v1/public/submissions/{uuid}/values` stores answers
+4. **Step navigation** — `POST /api/v1/public/submissions/{uuid}/advance` and `/retreat`
+5. **Condition refresh** — `GET /api/v1/public/submissions/{uuid}/conditions` re-evaluates after every value change
+6. **Submit** — `PATCH /api/v1/public/submissions/{uuid}` with `status: completed`
+
+These are the guest routes, used when the client has no token. Given a token (server-side only), the client uses `/api/v1/submissions/*` instead. See [Tokens](./starter-kits.md#tokens).
 
 ## Key Differences from React Kit
 
@@ -77,7 +79,6 @@ Edit `src/components/FieldRenderer.vue` and add a new `v-else-if` branch:
 | Variable | Description |
 |----------|-------------|
 | `VITE_FLOWFORM_URL` | Base URL of your FlowForm API |
-| `VITE_FLOWFORM_TOKEN` | API token for authenticated endpoints |
 
 ## Publishing
 

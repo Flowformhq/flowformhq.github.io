@@ -4,72 +4,70 @@ FlowForm provides official starter kits for popular frontend frameworks. All kit
 
 ## React + Vite
 
-**Package:** `@flowformhq/starter-kit-react`
-**Source:** [`starter-kit-react/`](https://github.com/flowformhq/flowform/tree/main/starter-kit-react)
+**Package:** `@flowformhq/starter-kit-react` · **Source:** [`starter-kits/react`](https://github.com/Flowformhq/starter-kits/tree/main/react)
 
 ```bash
-git clone https://github.com/flowformhq/flowform.git
-cd starter-kit-react
-npm install
-cp .env.example .env
-# Set VITE_FLOWFORM_URL and VITE_FLOWFORM_TOKEN
+npx degit Flowformhq/starter-kits/react my-flowform-app
+cd my-flowform-app && npm install
+cp .env.example .env   # set VITE_FLOWFORM_URL
 npm run dev
 ```
 
-**Features:** Error boundaries, accessible form rendering with `<form>` element and label/id pairing, multi-step navigation, server-evaluated conditional fields, progress bar, TypeScript SDK included.
+Exports `FlowFormClient`, `useFlowForm`, `FieldRenderer` and a router-free `FlowFormForm` component for use in your own app. [Details](./react-starter-kit.md)
 
 ## Vue 3 + Vite
 
-**Package:** `@flowformhq/vue-starter`
-**Source:** [`starter-kits/vue/`](https://github.com/flowformhq/flowform/tree/main/starter-kits/vue)
+**Package:** `@flowformhq/vue-starter` · **Source:** [`starter-kits/vue`](https://github.com/Flowformhq/starter-kits/tree/main/vue)
 
 ```bash
-cd starter-kits/vue
-npm install
-cp .env.example .env
-# Set VITE_FLOWFORM_URL and VITE_FLOWFORM_TOKEN
+npx degit Flowformhq/starter-kits/vue my-flowform-app
+cd my-flowform-app && npm install
+cp .env.example .env   # set VITE_FLOWFORM_URL
 npm run dev
 ```
 
-**Features:** Composition API (`useFlowForm` composable), Vue Router integration, Tailwind CSS 4, TypeScript SDK included, identical rendering contract to React kit.
+Same client and rendering contract as the React kit, with a `useFlowForm` composable and a `FlowFormForm` component. [Details](./vue-starter-kit.md)
 
 ## Laravel Livewire
 
-**Package:** `flowformhq/livewire-starter`
-**Source:** [`starter-kits/livewire/`](https://github.com/flowformhq/flowform/tree/main/starter-kits/livewire)
+**Package:** `flowformhq/livewire-starter` · **Source:** [`starter-kits/livewire`](https://github.com/Flowformhq/starter-kits/tree/main/livewire)
 
 ```bash
 composer require flowformhq/livewire-starter
-php artisan vendor:publish --tag=flowform-starter-config
 ```
 
-Add to `.env`:
-
+```ini
+FLOWFORM_URL=https://forms.example.com
+FLOWFORM_TOKEN=   # optional, server-side only
 ```
-FLOWFORM_URL=http://localhost:8000
-FLOWFORM_TOKEN=your-api-token
-```
-
-Use in any Blade view:
 
 ```blade
-<livewire:flowform-starter::form-renderer formUuid="your-form-uuid" />
+<livewire:flowform-form form-uuid="your-form-uuid" />
 ```
 
-**Features:** Livewire 3 component, Guzzle-based API client, server-side rendering, no JavaScript build step required.
+Server-rendered with no JavaScript build step. Works with Livewire 3 and 4. [Details](./livewire-starter-kit.md)
+
+::: info Publishing
+The npm and Packagist packages are not published yet. Until they are, use the kits from the repository (`degit`, or a Composer `vcs` repository).
+:::
+
+## Tokens
+
+The browser kits (React, Vue) use **no API token**. Anything in a `VITE_` variable ships to the browser. Without a token, the kits use the guest routes `/api/v1/public/submissions/*`, which only reach unowned draft submissions. Server-side code (Livewire, or the TypeScript client running in Node) can pass a token. The kits then use `/api/v1/submissions/*`, which needs the `submissions:read` and `submissions:write` abilities.
 
 ## Shared rendering contract
 
-All starter kits implement the same contract:
+| Aspect | Without a token (browser) | With a token (server) |
+|---|---|---|
+| Schema fetch | `GET /forms/{uuid}/schema` | same |
+| Endpoint mode | `POST /f/{slug}` | same |
+| Create submission | `POST /public/submissions` | `POST /submissions` |
+| Store values | `POST /public/submissions/{uuid}/values` | `POST /submissions/{uuid}/values` |
+| Step navigation | `POST /public/submissions/{uuid}/advance` · `/retreat` | `/submissions/{uuid}/advance` · `/retreat` |
+| Conditions | `GET /public/submissions/{uuid}/conditions` | `GET /submissions/{uuid}/conditions` |
+| Completion | `PATCH /public/submissions/{uuid}` `{ "status": "completed" }` | `PATCH /submissions/{uuid}` |
 
-| Aspect | Behavior |
-|---|---|
-| Schema fetch | `GET /forms/{uuid}/schema` — single call, full structure |
-| Submission creation | `POST /submissions` — creates draft at step 1 |
-| Value storage | `POST /submissions/{uuid}/values` — upsert, batch |
-| Step navigation | `POST .../advance` and `POST .../retreat` |
-| Condition evaluation | `GET /submissions/{uuid}/conditions` — server-side |
-| Completion | `PATCH /submissions/{uuid} { status: "completed" }` |
+All paths are under `/api/v1`.
 
 ### Supported field types
 

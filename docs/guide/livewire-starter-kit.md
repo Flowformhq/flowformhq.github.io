@@ -1,6 +1,6 @@
 # Laravel Livewire Starter Kit
 
-The Livewire starter kit (`flowformhq/livewire-starter`) is a Composer package that embeds FlowForm into a Laravel application using Livewire 3 and Blade templates — no JavaScript build step required.
+The Livewire starter kit (`flowformhq/livewire-starter`) is a Composer package that embeds FlowForm into a Laravel application using Livewire (3 or 4) and Blade templates — no JavaScript build step required.
 
 ## Quick Start
 
@@ -13,7 +13,7 @@ php artisan vendor:publish --tag=flowform-starter-config
 php artisan vendor:publish --tag=flowform-starter-views
 
 # Configure environment
-# Edit .env: set FLOWFORM_URL and FLOWFORM_TOKEN
+# Edit .env: set FLOWFORM_URL, and optionally FLOWFORM_TOKEN (server-side only)
 ```
 
 ## Project Structure
@@ -21,7 +21,7 @@ php artisan vendor:publish --tag=flowform-starter-views
 ```
 src/
   Http/FlowFormClient.php          # Guzzle-based PHP SDK
-  Livewire/FormRenderer.php        # Livewire 3 component
+  Livewire/FormRenderer.php        # Livewire component, registered as flowform-form
   LivewireStarterServiceProvider.php
 resources/views/
   components/field-renderer.blade.php
@@ -34,11 +34,13 @@ config/flowform-starter.php
 The kit follows the same server-authoritative rendering contract:
 
 1. **Schema fetch** — `GET /api/v1/forms/{uuid}/schema` via Guzzle
-2. **Submission creation** — `POST /api/v1/submissions`
-3. **Value upsert** — `POST /api/v1/submissions/{uuid}/values`
+2. **Submission creation** — `POST /api/v1/public/submissions`
+3. **Value upsert** — `POST /api/v1/public/submissions/{uuid}/values`
 4. **Step navigation** — `advance` / `retreat`
-5. **Condition refresh** — `GET /api/v1/submissions/{uuid}/conditions`
-6. **Submit** — `PATCH /api/v1/submissions/{uuid}`
+5. **Condition refresh** — `GET /api/v1/public/submissions/{uuid}/conditions`
+6. **Submit** — `PATCH /api/v1/public/submissions/{uuid}`
+
+Without `FLOWFORM_TOKEN`, the kit uses these guest routes (unowned drafts only). With a token it uses `/api/v1/submissions/*`; give the token only `submissions:read` and `submissions:write`. The token stays on your server, and the component locks the submission it created, so visitors can't retarget it at another submission.
 
 Unlike the React and Vue kits, everything happens server-side via Livewire's wire protocol. The browser sends AJAX requests automatically when values change or buttons are clicked.
 
@@ -58,7 +60,7 @@ Unlike the React and Vue kits, everything happens server-side via Livewire's wir
 
 ```blade
 <div>
-    <livewire:form-renderer :form-uuid="$formUuid" />
+    <livewire:flowform-form :form-uuid="$formUuid" />
 </div>
 ```
 
@@ -93,10 +95,10 @@ Published to `config/flowform-starter.php`:
 ```php
 return [
     'url' => env('FLOWFORM_URL', 'http://localhost:8000'),
-    'token' => env('FLOWFORM_TOKEN'),
+    'token' => env('FLOWFORM_TOKEN'), // optional; submissions:read + submissions:write only
 ];
 ```
 
 ## Publishing
 
-The package is published to Packagist as `flowformhq/livewire-starter`.
+The package will be published to Packagist as `flowformhq/livewire-starter`. Until then, install it from the [starter-kits repository](https://github.com/Flowformhq/starter-kits/tree/main/livewire) as a Composer `vcs` repository.
