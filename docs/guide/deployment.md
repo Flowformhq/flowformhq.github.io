@@ -77,7 +77,7 @@ echo "base64:$(openssl rand -base64 32)"
 - `TRUSTED_PROXIES` controls whose `X-Forwarded-*` headers FlowForm believes:
   - `*` (default) trusts only the proxy that connects to the app. The client IP is the address that proxy put at the end of `X-Forwarded-For`, so anything a visitor adds earlier in the header is ignored. This is right for a single reverse proxy in front of the app (Traefik, Caddy or nginx, appending or not).
   - A comma-separated list of IPs/CIDRs trusts only those, and the client IP is the rightmost `X-Forwarded-For` entry outside the list. Prefer this when you know your proxies' addresses.
-  - Empty trusts no proxy. Use it if the container is exposed directly.
+  - Empty trusts no proxy. Use it if the container is exposed directly: with `*`, a visitor connecting straight to the app counts as the proxy, so it could set its own `X-Forwarded-For` and get around per-IP rate limits.
 - Behind Cloudflare → Traefik → app, Traefik drops Cloudflare's `X-Forwarded-For` by default, so the app sees a Cloudflare edge IP whatever `TRUSTED_PROXIES` says, and visitors share that IP's rate limits. To get the visitor's IP, set Traefik's entrypoint `forwardedHeaders.trustedIPs` to [Cloudflare's IP ranges](https://www.cloudflare.com/ips/), and set `TRUSTED_PROXIES` to your Traefik network **and** Cloudflare's ranges. With `*` alone in that setup, every visitor would get Traefik's view of the address: the Cloudflare edge.
 - Set `APP_URL` to the public `https://` URL.
 
