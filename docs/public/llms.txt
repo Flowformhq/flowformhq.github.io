@@ -35,7 +35,7 @@ FlowForm receives HTML `<form>` posts (`POST /f/{slug}`) and JSON/multipart API 
 - [API Overview](https://docs.flowformhq.com/api/overview): Sanctum bearer authentication, pagination, and error format
 - [Forms API](https://docs.flowformhq.com/api/forms): Headless endpoint routes and schema-driven form endpoints
 - [Submissions API](https://docs.flowformhq.com/api/submissions): Draft creation, step navigation, and field value persistence
-- [Webhooks & HMAC Verification](https://docs.flowformhq.com/guide/webhooks): `X-FlowForm-Signature-256` verification and retry schedule
+- [Webhooks & HMAC Verification](https://docs.flowformhq.com/guide/webhooks): `X-FlowForm-Signature` and timestamped `X-FlowForm-Signature-256` verification and retry schedule
 - [Field-Level Encryption](https://docs.flowformhq.com/guide/security-encryption): AES-256 at-rest encryption and decryption audit logging
 - [Self-Hosting Guide](https://docs.flowformhq.com/guide/deployment): Docker Compose and Laravel deployment
 
