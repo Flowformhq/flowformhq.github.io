@@ -75,10 +75,10 @@ echo "base64:$(openssl rand -base64 32)"
 
 - Always run FlowForm behind a reverse proxy or platform load balancer that terminates TLS (Caddy, Traefik, nginx, Cloudflare). Don't expose the container's port to the internet directly.
 - `TRUSTED_PROXIES` controls whose `X-Forwarded-*` headers FlowForm believes:
-  - `*` (default) trusts every hop, and the client IP is the **leftmost** `X-Forwarded-For` entry. That is only safe when the proxy in front of the app replaces `X-Forwarded-For` instead of appending to what the client sent. Traefik and Caddy do that by default; with nginx, use `proxy_set_header X-Forwarded-For $remote_addr;`, not `$proxy_add_x_forwarded_for`. Otherwise clients can spoof their IP and get around per-IP rate limits.
+  - `*` (default) trusts only the proxy that connects to the app. The client IP is the address that proxy put at the end of `X-Forwarded-For`, so anything a visitor adds earlier in the header is ignored. This is right for a single reverse proxy in front of the app (Traefik, Caddy or nginx, appending or not).
   - A comma-separated list of IPs/CIDRs trusts only those, and the client IP is the rightmost `X-Forwarded-For` entry outside the list. Prefer this when you know your proxies' addresses.
   - Empty trusts no proxy. Use it if the container is exposed directly.
-- Behind Cloudflare → Traefik → app, Traefik drops Cloudflare's `X-Forwarded-For` by default, so the app sees a Cloudflare edge IP whatever `TRUSTED_PROXIES` says, and visitors share that IP's rate limits. To get the visitor's IP, set Traefik's entrypoint `forwardedHeaders.trustedIPs` to [Cloudflare's IP ranges](https://www.cloudflare.com/ips/), and set `TRUSTED_PROXIES` to your Traefik network **and** Cloudflare's ranges. Don't use `*` in that setup: Cloudflare appends to any `X-Forwarded-For` the visitor sends, so `*` would let visitors pick their own IP.
+- Behind Cloudflare → Traefik → app, Traefik drops Cloudflare's `X-Forwarded-For` by default, so the app sees a Cloudflare edge IP whatever `TRUSTED_PROXIES` says, and visitors share that IP's rate limits. To get the visitor's IP, set Traefik's entrypoint `forwardedHeaders.trustedIPs` to [Cloudflare's IP ranges](https://www.cloudflare.com/ips/), and set `TRUSTED_PROXIES` to your Traefik network **and** Cloudflare's ranges. With `*` alone in that setup, every visitor would get Traefik's view of the address: the Cloudflare edge.
 - Set `APP_URL` to the public `https://` URL.
 
 ### Rate limits
@@ -140,5 +140,5 @@ Outside Docker, run `composer install --no-dev`, `php artisan migrate --force` a
 | `FLOWFORM_METERING_ENABLED` | `false` | Hosted-cloud plan limits; leave off when self-hosting |
 | `FLOWFORM_RUN_MIGRATIONS` | `true` | Docker only: migrate on container start |
 | `FLOWFORM_PORT` | `8000` | Docker Compose only: published port |
-| `TRUSTED_PROXIES` | `*` | Proxies whose `X-Forwarded-*` headers are trusted: `*` (every hop), a list of IPs/CIDRs, or empty for none. See [TLS and reverse proxy](#tls-and-reverse-proxy) |
+| `TRUSTED_PROXIES` | `*` | Proxies whose `X-Forwarded-*` headers are trusted: `*` (the immediate proxy), a list of IPs/CIDRs, or empty for none. See [TLS and reverse proxy](#tls-and-reverse-proxy) |
 | `FLOWFORM_TELEMETRY_CRON` | `0 0 * * *` | When the scheduler sends the telemetry ping (only if telemetry is enabled). An invalid expression falls back to the default |
