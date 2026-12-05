@@ -47,7 +47,7 @@ SQLite is fine for a single server. To use PostgreSQL or MySQL, set `DB_CONNECTI
 |---|---|---|---|
 | [Render](https://render.com/deploy?repo=https://github.com/Flowformhq/flowform) | `render.yaml` | 1 GB disk at `/var/www/html/storage` (sqlite, uploads) | Needs a paid instance for the disk. You are asked for `APP_KEY` and `APP_URL`. |
 | [DigitalOcean App Platform](https://cloud.digitalocean.com/apps/new?repo=https://github.com/Flowformhq/flowform/tree/main) | `.do/deploy.template.yaml` | Managed PostgreSQL | No persistent disk: set `FLOWFORM_UPLOADS_DISK=s3` and the `AWS_*` variables (Spaces) if forms accept files. |
-| Railway | `railway.json` | Attach a volume at `/data` | Set `DB_DATABASE=/data/database.sqlite`, `APP_KEY` and `APP_URL`. |
+| Railway | `railway.json` | Attach a volume at `/data` | Set `DB_DATABASE=/data/database.sqlite`, `APP_KEY` and `APP_URL`. Only `/data` persists, so put uploads in S3 (`FLOWFORM_UPLOADS_DISK=s3`) if forms accept files. |
 
 On every platform, set `APP_KEY` yourself:
 
@@ -122,7 +122,7 @@ Outside Docker, run `composer install --no-dev`, `php artisan migrate --force` a
 | Variable | Default | Description |
 |---|---|---|
 | `APP_KEY` | — | Encryption key. Generated on first start in Docker if empty; back it up |
-| `APP_URL` | `http://localhost` | Public URL of the instance |
+| `APP_URL` | `http://localhost:8000` | Public URL of the instance |
 | `DB_CONNECTION` | `sqlite` | `sqlite`, `mysql` or `pgsql` |
 | `DB_DATABASE` | `/data/database.sqlite` (Docker) | sqlite path, or database name |
 | `QUEUE_CONNECTION` | `database` | Use `database` or `redis` so webhook retries work |
