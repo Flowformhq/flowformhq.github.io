@@ -15,6 +15,30 @@ Log in with the seeded admin credentials:
 - **Email:** `admin@flowform.dev`
 - **Password:** `password`
 
+## Social login (GitHub and Google)
+
+Users can sign in or register with GitHub or Google as well as email and password. Each provider is enabled only when it is listed in `FLOWFORM_AUTH_PROVIDERS` **and** its OAuth credentials are set. A provider that isn't enabled has no button, and its `/auth/{provider}/*` routes return 404. With no credentials configured, the login page shows only the password form.
+
+```ini
+FLOWFORM_AUTH_PROVIDERS=github,google
+
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+```
+
+Register these callback URLs with the providers (replace the host with your `APP_URL`):
+
+| Provider | Where to create the app | Callback URL |
+|---|---|---|
+| GitHub | Settings → Developer settings → OAuth Apps | `https://forms.example.com/auth/github/callback` |
+| Google | Google Cloud console → APIs & Services → Credentials → OAuth client ID (Web application) | `https://forms.example.com/auth/google/callback` |
+
+To use a different callback URL, set `GITHUB_REDIRECT_URI` or `GOOGLE_REDIRECT_URI`.
+
+**Account linking.** A social login is linked to an existing account with the same email only when the provider reports that email as verified. For GitHub, that's the account's primary verified email; for Google, `email_verified` must be true. If the provider has no verified email, sign-in is refused and no account is created. The user can verify an email with the provider, or sign in with a password instead.
+
 ## Resources
 
 The admin panel provides CRUD interfaces for all core models.
