@@ -24,7 +24,7 @@ features:
   - title: Field-Level AES-256 Encryption at Rest
     details: Transparently encrypts sensitive PII at rest in the database using Laravel Crypt (AES-256-CBC) to satisfy HIPAA and GDPR data sovereignty.
   - title: Signed Outbound Webhooks & Retries
-    details: Dispatches HMAC-SHA256 signed payloads (X-FlowForm-Signature) to your webhooks or API gateway with 3 exponential backoff attempts (10s, 60s, 300s).
+    details: Dispatches HMAC-SHA256 signed payloads (X-FlowForm-Signature-256, with replay protection) to your webhooks or API gateway, with up to 6 attempts backing off from 10s to 2h.
   - title: In-App Transactional Mail Transport
     details: Easily plug in Custom SMTP, Amazon SES, Resend, or Postmark via Filament Admin with a real-time diagnostic connectivity test.
   - title: 100% Data Sovereignty & Fair Pricing

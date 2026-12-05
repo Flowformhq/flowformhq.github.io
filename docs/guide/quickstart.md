@@ -96,7 +96,7 @@ curl -X PATCH https://api.flowformhq.com/api/v1/submissions/{submission_uuid} \
 ## Key Security Features
 
 - **Field-Level AES-256 Encryption at Rest**: Enable encryption on any form to automatically protect sensitive PII and medical intake data (HIPAA / GDPR compliant).
-- **Signed Outbound Webhooks**: Verify incoming payloads with HMAC-SHA256 (`X-FlowForm-Signature`) and automatic 3-tier exponential backoff retries.
+- **Signed Outbound Webhooks**: Verify incoming payloads with HMAC-SHA256 (`X-FlowForm-Signature-256`, timestamped against replays) and automatic retries (up to 6 attempts, backing off from 10s to 2h).
 
 ---
 
