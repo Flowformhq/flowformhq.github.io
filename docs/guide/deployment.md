@@ -1,175 +1,138 @@
 # Deployment Guide
 
-Production self-hosting guide for FlowForm. Covers Docker Compose, one-click deploys, and hardening.
+Self-hosting FlowForm in production: Docker Compose, one-click platforms, and an operations checklist covering backups, secrets, TLS, rate limits, the queue and scheduler, logs and upgrades.
 
 ## Docker Compose (recommended)
 
-### 1. Clone the repository
-
 ```bash
-git clone https://github.com/flowformhq/flowform.git
+git clone https://github.com/Flowformhq/flowform.git
 cd flowform
-```
-
-### 2. Create your environment file
-
-```bash
 cp .env.example .env
-```
-
-Edit `.env` with production values:
-
-```bash
-APP_NAME=FlowForm
-APP_ENV=production
-APP_KEY=base64:generate-a-32-char-key
-APP_DEBUG=false
-APP_URL=https://your-domain.com
-
-DB_CONNECTION=mysql
-DB_HOST=db
-DB_PORT=3306
-DB_DATABASE=flowform
-DB_USERNAME=flowform
-DB_PASSWORD=a-strong-password
-
-CACHE_STORE=redis
-SESSION_DRIVER=redis
-QUEUE_CONNECTION=database
-
-LOG_CHANNEL=stderr
-LOG_LEVEL=warning
-
-FLOWFORM_TELEMETRY_ENABLED=true
-```
-
-### 3. Generate an app key
-
-```bash
-php artisan key:generate --env
-```
-
-### 4. Start the stack
-
-```bash
 docker compose up -d
 ```
 
-### 5. Run migrations
+FlowForm is now at `http://localhost:8000/admin` (change the port with `FLOWFORM_PORT`). Create your account and make it an admin:
 
 ```bash
-docker compose exec flowform php artisan migrate --force
+docker compose exec flowform php artisan make:filament-user
+docker compose exec flowform php artisan flowform:make-admin you@example.com
 ```
 
-### 6. Create an admin user
+Admins can manage mail settings and field types, and they see every form.
+
+### What the container does
+
+A single container runs nginx, PHP-FPM, a **queue worker** and the **scheduler** (supervisord). Each time it starts, it:
+
+1. creates the storage directories and the sqlite database file
+2. generates `APP_KEY` if it is empty and saves it to `storage/app/.app_key` in the storage volume (see [Secrets](#secrets))
+3. runs `php artisan migrate --force` (set `FLOWFORM_RUN_MIGRATIONS=false` to skip)
+4. seeds the default field types on a fresh install
+5. caches config, routes and views (`php artisan optimize`)
+
+Compose reads your `.env` but always sets `APP_ENV=production`, `APP_DEBUG=false` and `LOG_CHANNEL=stderr`, because `.env.example` is written for local development. To change those, use a `docker-compose.override.yml`.
+
+### Data volumes
+
+| Volume | Mounted at | Contains |
+|---|---|---|
+| `flowform_db` | `/data` | `database.sqlite` |
+| `flowform_storage` | `/var/www/html/storage` | uploaded files, the generated `APP_KEY`, framework cache |
+
+SQLite is fine for a single server. To use PostgreSQL or MySQL, set `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` in `.env` (or a single `DB_URL`).
+
+## One-click platforms
+
+| Platform | Manifest | Storage | Notes |
+|---|---|---|---|
+| [Render](https://render.com/deploy?repo=https://github.com/Flowformhq/flowform) | `render.yaml` | 1 GB disk at `/var/www/html/storage` (sqlite, uploads) | Needs a paid instance for the disk. You are asked for `APP_KEY` and `APP_URL`. |
+| [DigitalOcean App Platform](https://cloud.digitalocean.com/apps/new?repo=https://github.com/Flowformhq/flowform/tree/main) | `.do/deploy.template.yaml` | Managed PostgreSQL | No persistent disk: set `FLOWFORM_UPLOADS_DISK=s3` and the `AWS_*` variables (Spaces) if forms accept files. |
+| Railway | `railway.json` | Attach a volume at `/data` | Set `DB_DATABASE=/data/database.sqlite`, `APP_KEY` and `APP_URL`. |
+
+On every platform, set `APP_KEY` yourself:
 
 ```bash
-docker compose exec flowform php artisan tinker
+echo "base64:$(openssl rand -base64 32)"
 ```
 
-```php
-\App\Models\User::create([
-    'name' => 'Admin',
-    'email' => 'admin@yourdomain.com',
-    'password' => bcrypt('your-secure-password'),
-]);
-```
-
-### 7. Optimize for production
-
-```bash
-docker compose exec flowform php artisan config:cache
-docker compose exec flowform php artisan route:cache
-docker compose exec flowform php artisan view:cache
-```
-
-## One-click deploy
-
-### Railway
-
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/template/flowform)
-
-Railway deploys from the GitHub repo with automatic SSL and a managed database.
-
-### Render
-
-[![Deploy to Render](https://render.com/images/deploy-to-renderbutton.svg)](https://render.com/deploy)
-
-### DigitalOcean App Platform
-
-Use the `deploy-do.json` manifest in the repository root.
-
-## Production hardening checklist
-
-### Security
-
-- [ ] `APP_DEBUG=false` in production
-- [ ] `APP_KEY` is a strong, randomly generated key
-- [ ] Database uses a strong, unique password
-- [ ] TLS/HTTPS enabled (via reverse proxy or platform)
-- [ ] `SESSION_DRIVER` set to `redis` or `database` (not `file`)
-- [ ] `CACHE_STORE` set to `redis` or `database`
-- [ ] Rate limiting is enabled (default: 60 req/min public, 120 req/min authenticated)
-- [ ] Sanctum token expiration configured
-- [ ] CORS configured to allow only your frontend domains
-
-### Database
-
-- [ ] Using MySQL or PostgreSQL (not SQLite) for production
-- [ ] Automated daily backups configured
-- [ ] Connection encryption (TLS to database) enabled
-- [ ] Database user has minimal required permissions
-
-### Application
-
-- [ ] Config cache enabled: `php artisan config:cache`
-- [ ] Route cache enabled: `php artisan route:cache`
-- [ ] View cache enabled: `php artisan view:cache`
-- [ ] OpCache configured (included in Docker image)
-- [ ] Queue worker running via Supervisor (included in Docker image)
-- [ ] Log retention configured (rotate logs, don't let disk fill)
-
-### Networking
-
-- [ ] Application behind a reverse proxy (Nginx, Caddy, or platform load balancer)
-- [ ] Security headers set: `X-Frame-Options`, `X-Content-Type-Options`, `X-XSS-Protection`
-- [ ] Upload size limits configured (`upload_max_filesize`, `post_max_size`)
-- [ ] Only necessary ports exposed (80/443)
-
-### Monitoring
-
-- [ ] Health check endpoint configured: `GET /api/v1/forms` (returns 200)
-- [ ] Log aggregation set up (stdout → your log collector)
-- [ ] Alert on 5xx error rate spikes
-- [ ] Disk space monitoring on volumes
+## Operations checklist
 
 ### Backups
 
-- [ ] Database: daily automated backups, tested restore
-- [ ] `storage/` volume: backed up (contains uploaded files and logs)
-- [ ] `.env` file: stored securely outside the server (secrets manager)
+- **Database:** back up `/data/database.sqlite` (or dump PostgreSQL/MySQL) at least daily and before every upgrade. For a consistent sqlite copy, use `sqlite3 /data/database.sqlite ".backup '/data/backup.sqlite'"` rather than copying the file while it is being written.
+- **Uploads:** back up `storage/app` (the `flowform_storage` volume), or use S3-compatible storage with versioning.
+- **APP_KEY:** keep a copy somewhere other than the server. Encrypted forms and submissions **cannot be decrypted without it**, so a database backup is useless if the key is lost.
+- Test a restore regularly.
+
+### Secrets
+
+- `APP_KEY`, database passwords, OAuth client secrets and SMTP credentials belong in `.env` or your platform's secret store, never in git.
+- If you let the container generate `APP_KEY`, copy it from `storage/app/.app_key` into your secret store, then set it explicitly in `.env`.
+- Never change `APP_KEY` on a running install: existing encrypted data becomes unreadable.
+- API tokens: create them with only the abilities a client needs (`forms:read`, `submissions:write`, …) and an expiry, e.g. `php artisan token:create my-backend you@example.com --abilities=submissions:write --expires=90`. Never put a token in browser code.
+
+### TLS and reverse proxy
+
+- Always run FlowForm behind a reverse proxy or platform load balancer that terminates TLS (Caddy, Traefik, nginx, Cloudflare). Don't expose the container's port to the internet directly.
+- FlowForm trusts `X-Forwarded-*` headers from any proxy, so it generates `https://` URLs and sees real client IPs behind the proxy. That is also why direct exposure is unsafe: clients could spoof their IP and get around per-IP rate limits.
+- Set `APP_URL` to the public `https://` URL.
+
+### Rate limits
+
+Built in, per minute:
+
+| Limiter | Applies to | Limit |
+|---|---|---|
+| `endpoint-submissions` | `POST /f/{slug}` and `POST /api/v1/f/{slug}` | 10 per IP |
+| `api-public` | public API (forms, guest submissions) | 60 per IP |
+| `api-auth` | token-authenticated API | 120 per user |
+
+Add limits at the proxy too if you expect abuse. Forms can also enable a captcha in the admin panel.
+
+### Queue and scheduler
+
+- Webhook deliveries, retries and notifications run on the queue. The Docker image runs a worker (`queue:work`) and the scheduler (`schedule:work`) for you.
+- Keep `QUEUE_CONNECTION=database` (or `redis`). With `sync`, a failed webhook delivery is tried only once and slows down the submission request.
+- Outside Docker, run `php artisan queue:work` under a process manager, and add a cron entry `* * * * * php /path/to/artisan schedule:run`.
+
+### Logs
+
+- In Docker, logs go to stdout/stderr (`docker compose logs flowform`). Configure log rotation in Docker (`max-size` / `max-file` on the json-file driver) or ship logs to your collector.
+- Outside Docker, use `LOG_CHANNEL=daily` with `LOG_DAILY_DAYS=14` to keep disk usage bounded.
+- Submission contents are not written to logs.
+
+### Monitoring
+
+- Health check: `GET /up` returns 200 when the app boots (the Docker healthcheck uses it).
+- Watch disk space on the data volumes and failed jobs (`php artisan queue:failed`).
+
+### Upgrades
+
+1. Back up the database, uploads and `.env` (see [Backups](#backups)).
+2. Pull the new version and rebuild: `git pull && docker compose build`.
+3. Restart: `docker compose up -d`. The container runs `migrate --force` and `optimize` on start.
+4. Check `docker compose logs flowform` for migration errors and `GET /up` for 200.
+
+Outside Docker, run `composer install --no-dev`, `php artisan migrate --force` and `php artisan optimize` yourself. See the [Upgrade Guide](./upgrade-guide.md) for version-specific notes.
 
 ## Environment variables reference
 
+`.env.example` documents every variable. The most important ones:
+
 | Variable | Default | Description |
 |---|---|---|
-| `APP_NAME` | FlowForm | Application display name |
-| `APP_ENV` | local | `local`, `staging`, or `production` |
-| `APP_KEY` | — | Encryption key (generate with `php artisan key:generate`) |
-| `APP_DEBUG` | true | Show detailed errors. **Must be `false` in production** |
-| `APP_URL` | http://localhost | Canonical URL for the application |
-| `DB_CONNECTION` | sqlite | `sqlite`, `mysql`, or `pgsql` |
-| `DB_HOST` | — | Database host |
-| `DB_PORT` | — | Database port |
-| `DB_DATABASE` | — | Database name |
-| `DB_USERNAME` | — | Database user |
-| `DB_PASSWORD` | — | Database password |
-| `CACHE_STORE` | database | `file`, `database`, or `redis` |
-| `SESSION_DRIVER` | database | `file`, `database`, or `redis` |
-| `QUEUE_CONNECTION` | database | `sync`, `database`, or `redis` |
-| `FLOWFORM_TELEMETRY_ENABLED` | true | Enable/disable telemetry |
-| `FLOWFORM_TELEMETRY_ENDPOINT` | — | Telemetry ingestion URL |
-| `GITHUB_CLIENT_ID` | — | GitHub OAuth app client ID |
-| `GITHUB_CLIENT_SECRET` | — | GitHub OAuth app client secret |
-| `GOOGLE_CLIENT_ID` | — | Google OAuth client ID |
-| `GOOGLE_CLIENT_SECRET` | — | Google OAuth client secret |
+| `APP_KEY` | — | Encryption key. Generated on first start in Docker if empty; back it up |
+| `APP_URL` | `http://localhost` | Public URL of the instance |
+| `DB_CONNECTION` | `sqlite` | `sqlite`, `mysql` or `pgsql` |
+| `DB_DATABASE` | `/data/database.sqlite` (Docker) | sqlite path, or database name |
+| `QUEUE_CONNECTION` | `database` | Use `database` or `redis` so webhook retries work |
+| `MAIL_MAILER` | `log` | Set SMTP settings to send notification emails |
+| `FLOWFORM_AUTH_PROVIDERS` | `github,google` | Social login providers; each also needs its client ID and secret. See [Admin Panel](./admin-panel.md) |
+| `FLOWFORM_ALLOWED_REDIRECT_HOSTS` | `localhost,127.0.0.1` | Hosts `_next` / `_redirect` may point to |
+| `FLOWFORM_WEBHOOKS_ALLOW_PRIVATE_TARGETS` | `false` | Allow webhooks to private network addresses |
+| `FLOWFORM_UPLOADS_DISK` | `local` | `local` or `s3` |
+| `FLOWFORM_UPLOADS_MAX_KB` / `FLOWFORM_UPLOADS_MAX_FILES` | `10240` / `5` | Upload limits per file / per submission |
+| `FLOWFORM_TELEMETRY_ENABLED` | `false` | Anonymous usage ping; an admin must also opt in |
+| `FLOWFORM_METERING_ENABLED` | `false` | Hosted-cloud plan limits; leave off when self-hosting |
+| `FLOWFORM_RUN_MIGRATIONS` | `true` | Docker only: migrate on container start |
+| `FLOWFORM_PORT` | `8000` | Docker Compose only: published port |
