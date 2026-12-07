@@ -5,15 +5,15 @@ The React starter kit (`@flowformhq/starter-kit-react`) is a Vite + TypeScript +
 ## Quick Start
 
 ```bash
-# Clone the kit
-cd starter-kits/react
+npx degit Flowformhq/starter-kits/react my-flowform-app
+cd my-flowform-app
 
 # Install dependencies
 npm install
 
 # Configure environment
 cp .env.example .env
-# Edit .env: set VITE_FLOWFORM_URL and VITE_FLOWFORM_TOKEN
+# Edit .env: set VITE_FLOWFORM_URL (no token: it would ship to the browser)
 
 # Start dev server
 npm run dev
@@ -38,11 +38,13 @@ src/
 The kit follows a server-authoritative pattern:
 
 1. **Schema fetch** — `GET /api/v1/forms/{uuid}/schema` returns steps, fields, options, conditions
-2. **Submission creation** — `POST /api/v1/submissions` creates a draft
-3. **Value upsert** — `POST /api/v1/submissions/{uuid}/values` stores answers
-4. **Step navigation** — `POST /api/v1/submissions/{uuid}/advance` and `/retreat`
-5. **Condition refresh** — `GET /api/v1/submissions/{uuid}/conditions` re-evaluates after every value change
-6. **Submit** — `PATCH /api/v1/submissions/{uuid}` with `status: completed`
+2. **Submission creation** — `POST /api/v1/public/submissions` creates a draft
+3. **Value upsert** — `POST /api/v1/public/submissions/{uuid}/values` stores answers
+4. **Step navigation** — `POST /api/v1/public/submissions/{uuid}/advance` and `/retreat`
+5. **Condition refresh** — `GET /api/v1/public/submissions/{uuid}/conditions` re-evaluates after every value change
+6. **Submit** — `PATCH /api/v1/public/submissions/{uuid}` with `status: completed`
+
+These are the guest routes, used when the client has no token. Given a token (server-side only), the client uses `/api/v1/submissions/*` instead. See [Tokens](./starter-kits.md#tokens).
 
 ## Key Features
 
@@ -79,7 +81,6 @@ case 'phone-input':
 | Variable | Description |
 |----------|-------------|
 | `VITE_FLOWFORM_URL` | Base URL of your FlowForm API |
-| `VITE_FLOWFORM_TOKEN` | API token for authenticated endpoints |
 
 ## Publishing
 
@@ -87,4 +88,4 @@ case 'phone-input':
 npm run build
 ```
 
-Outputs to `dist/`. The kit is also published to npm as `@flowformhq/starter-kit-react`.
+Outputs to `dist/`. `npm pack` builds the installable library (`dist-lib/`). The package will be published to npm as `@flowformhq/starter-kit-react`.
