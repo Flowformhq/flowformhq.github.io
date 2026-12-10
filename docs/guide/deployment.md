@@ -57,19 +57,60 @@ echo "base64:$(openssl rand -base64 32)"
 
 ## Operations checklist
 
-### Backups
+### Backups and disaster recovery
 
-- **Database:** back up `/data/database.sqlite` (or dump PostgreSQL/MySQL) at least daily and before every upgrade. For a consistent sqlite copy, use `sqlite3 /data/database.sqlite ".backup '/data/backup.sqlite'"` rather than copying the file while it is being written.
-- **Uploads:** back up `storage/app` (the `flowform_storage` volume), or use S3-compatible storage with versioning.
-- **APP_KEY:** keep a copy somewhere other than the server. Encrypted forms and submissions **cannot be decrypted without it**, so a database backup is useless if the key is lost.
-- Test a restore regularly.
+**What to back up**
+
+| What | Where | Why |
+|---|---|---|
+| Database | `/data/database.sqlite` (the `flowform_db` volume), or your PostgreSQL/MySQL database | forms, submissions, users, audit log |
+| Uploads | `storage/app` (the `flowform_storage` volume), unless uploads go to S3 | files attached to submissions |
+| `APP_KEY` and `.env` | your secret store, **not** next to the database backup | encrypted submissions, webhook and captcha secrets and mail credentials **cannot be decrypted without the key** |
+
+**Taking a consistent sqlite backup.** Don't copy the file while the app is writing to it. `VACUUM INTO` produces a consistent snapshot from the running container (the image has PHP's sqlite driver, not the `sqlite3` CLI):
+
+```bash
+mkdir -p backups && TS=$(date -u +%Y%m%d-%H%M%S)
+docker compose exec -T flowform php -r '(new PDO("sqlite:/data/database.sqlite"))->exec("VACUUM INTO \"/data/backup.sqlite\"");'
+docker compose cp flowform:/data/backup.sqlite "backups/database-$TS.sqlite"
+docker compose exec -T flowform php -r 'unlink("/data/backup.sqlite");'
+```
+
+For PostgreSQL use `pg_dump --format=custom`; for MySQL, `mysqldump --single-transaction`.
+
+**Schedule and off-server copies.** Run the backup from cron at least daily and before every upgrade, and copy it off the server (for example `rclone copy backups/ remote:flowform-backups` or `aws s3 cp`). Encrypt the copies, or use a bucket with server-side encryption. Keep enough history to recover from a mistake noticed late, e.g. 14 daily and 8 weekly copies.
+
+**Recovery objectives.** How much data you can lose (RPO) is the time between backups: daily backups mean up to 24 hours of submissions. For a tighter RPO, run PostgreSQL with point-in-time recovery, or stream the sqlite file continuously with a tool such as [Litestream](https://litestream.io). How long recovery takes (RTO) is dominated by provisioning a host and copying the backup. A rehearsed restore of a small install takes minutes.
+
+**Restoring**
+
+1. Provision the host, check out the FlowForm version the backup came from (`FLOWFORM_VERSION` in `.env`), and restore `.env` with the **original `APP_KEY`**.
+2. Create the containers and volumes, then stop the app: `docker compose up -d && docker compose stop flowform`.
+3. Copy the backup in: `docker compose cp backups/database-<timestamp>.sqlite flowform:/data/database.sqlite`. If uploads are on local disk, copy them into `/var/www/html/storage/app` the same way.
+4. Start: `docker compose start flowform`. The entrypoint fixes file ownership and runs any pending migrations.
+5. Verify: `GET /up` returns 200, you can sign in to the admin panel, and an encrypted submission opens in plain text (proof the key matches).
+
+**Test the restore** at least quarterly by restoring the latest off-server backup on a scratch host and running step 5. A backup that has never been restored is not a backup.
 
 ### Secrets
 
 - `APP_KEY`, database passwords, OAuth client secrets and SMTP credentials belong in `.env` or your platform's secret store, never in git.
 - If you let the container generate `APP_KEY`, copy it from `storage/app/.app_key` into your secret store, then set it explicitly in `.env`.
-- Never change `APP_KEY` on a running install: existing encrypted data becomes unreadable.
+- Never simply replace `APP_KEY`: data encrypted with the old key becomes unreadable. Rotate it as described in [Rotating APP_KEY](#rotating-app-key).
 - API tokens: create them with only the abilities a client needs (`forms:read`, `submissions:write`, …) and an expiry, e.g. `php artisan token:create my-backend you@example.com --abilities=submissions:write --expires=90`. Never put a token in browser code.
+
+### Rotating APP_KEY
+
+Rotate the key if it may have leaked, when someone with access to it leaves, or on your own schedule. This requires FlowForm 0.3.0 or later. The app keeps serving traffic throughout.
+
+1. Back up the database (see above).
+2. Generate a new key: `echo "base64:$(openssl rand -base64 32)"`.
+3. In `.env`, set `APP_KEY` to the new key and `APP_PREVIOUS_KEYS` to the old one (comma-separated if there are several), then `docker compose up -d`. FlowForm now encrypts with the new key and can still read data encrypted with the old one.
+4. Check what will change: `docker compose exec flowform php artisan flowform:re-encrypt --dry-run`.
+5. Re-encrypt: `docker compose exec flowform php artisan flowform:re-encrypt`. It covers encrypted submissions, webhook and captcha secrets, notification channel settings and mail credentials. Running it again is safe. If it reports values that no key can decrypt, stop and investigate before going on.
+6. Remove `APP_PREVIOUS_KEYS` from `.env`, `docker compose up -d`, and store the new key in your secret store.
+
+Rotating the key also signs everyone out of the admin panel once the old key is removed.
 
 ### TLS and reverse proxy
 
@@ -112,7 +153,7 @@ Add limits at the proxy too if you expect abuse. Forms can also enable a captcha
 
 ### Upgrades
 
-1. Back up the database, uploads and `.env` (see [Backups](#backups)).
+1. Back up the database, uploads and `.env` (see [Backups](#backups-and-disaster-recovery)).
 2. Pull the new version and rebuild: `git pull && docker compose build`.
 3. Restart: `docker compose up -d`. The container runs `migrate --force` and `optimize` on start.
 4. Check `docker compose logs flowform` for migration errors and `GET /up` for 200.
