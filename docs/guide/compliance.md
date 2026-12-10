@@ -30,7 +30,7 @@ GET https://api.flowformhq.com/api/v1/compliance/dpa
     "HIPAA": {
       "compliance_status": "Safeguards Implemented (45 CFR § 164.312)",
       "technical_safeguards": {
-        "Encryption at Rest": "AES-256-GCM / Laravel Crypt",
+        "Encryption at Rest": "AES-256-CBC with HMAC-SHA256 / Laravel Crypt",
         "Encryption in Transit": "TLS 1.3 / HTTPS Strict Transport Security",
         "Audit Controls (§ 164.312(b))": "Immutable audit logging for encrypted submission access",
         "Automatic Logoff (§ 164.312(a)(2)(iii))": "Session lifetime inactivity controls"
@@ -87,6 +87,6 @@ curl -X POST https://api.flowformhq.com/api/v1/compliance/gdpr/erasure \
 
 For Protected Health Information (PHI) intake:
 
-1. **Field-Level Encryption (§ 164.312(a)(2)(iv)):** Enable AES-256-GCM field encryption on forms to ensure data is encrypted before hitting persistent storage.
+1. **Field-Level Encryption (§ 164.312(a)(2)(iv)):** Enable AES-256 field encryption (AES-256-CBC with an HMAC-SHA256 MAC) on forms to ensure data is encrypted before hitting persistent storage.
 2. **Immutable Audit Trails (§ 164.312(b)):** Every decryption, view, or export of an encrypted submission is recorded in the `audit_logs` table with the actor's user ID, IP address, timestamp, and target UUID.
 3. **Session Inactivity Controls (§ 164.312(a)(2)(iii)):** Automated session timeout protects against unauthorized local access.
